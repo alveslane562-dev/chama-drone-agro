@@ -34,12 +34,23 @@ function frameFocus(n){
  const t=(n-a)/(b-a);
  return x+(y-x)*t*t*(3-2*t);
 }
+// Switch copy only when the corresponding frame is presented, including on reverse scroll.
+function syncScene(n){
+ const progress=(n-1)/(last-1);
+ const phase=progress<.20?0:progress<.64?1:2;
+ if(phase!==lastPhase){
+  blocks.forEach((el,i)=>el.hidden=i!==phase);
+  lastPhase=phase;
+ }
+ scene.style.setProperty('--shift',Math.max(0,Math.min(1,(progress-.48)/.30))*16+'%');
+}
 function display(n,img){
+ syncScene(n);
  if(mobile.matches){
   if(root.classList.contains('still'))return;
   scene.style.setProperty('--focus',frameFocus(n)+'%');
   const zoom=Math.max(0,Math.min(1,(n-100)/60));
-  scene.style.setProperty('--crop',(92-16*zoom*zoom*(3-2*zoom))+'%');
+  scene.style.setProperty('--crop',(86-10*zoom*zoom*(3-2*zoom))+'%');
  }
  if(img){
  const w=portrait.matches?600:1280;
@@ -174,7 +185,7 @@ function scrub(){
  let next=target;
  const ranges=film.buffered;
  if(ranges.length&&ranges.start(0)<.05&&ranges.end(0)<film.duration-.03){
-  const safe=Math.max(0,ranges.end(0)-.40);
+  const safe=Math.max(0,ranges.end(0)-.09);
   next=Math.min(target,1+Math.floor(safe*24*(last-1)/191));
   if(next===requested)return;
  }
@@ -202,7 +213,7 @@ film.addEventListener('seeked',present);
 film.addEventListener('error',useFrames);
 function update(){
  if(pattern!==framePattern()){
-  clearTimeout(seekTimer);film.style.opacity="0";film.removeAttribute("src");film.load();requested=0;
+  syncScene(1);clearTimeout(seekTimer);film.style.opacity="0";film.removeAttribute("src");film.load();requested=0;
   generation++;pattern=framePattern();pending.clear();packs.clear();decoding.clear();failed.clear();cache.clear();shown=0;unavailable=false;
   canvas.clearRect(0,0,canvas.width,canvas.height);
  }
@@ -210,18 +221,14 @@ function update(){
  root.classList.toggle('still',!!still);
  const p=still?0:Math.min(1,Math.max(0,(parseFloat(getComputedStyle($('header')).height)-cine.getBoundingClientRect().top)/Math.max(1,cine.offsetHeight-stage.offsetHeight)));
  if(p>0)engaged=true;
- const n=1+Math.round(Math.min(1,p/.89)*(last-1));
- scene.style.setProperty("--shift",Math.max(0,Math.min(1,(p-.48)/.40))*16+"%");
- const phase=p<.31?0:p<.76?1:2;
- if(phase!==lastPhase){blocks.forEach((el,i)=>el.hidden=i!==phase);lastPhase=phase}
-
+ const n=p===0?1:1+Math.max(1,Math.round(p*(last-1)));
  canvas.hidden=!!still||!videoFailed;
  if(still){clearTimeout(seekTimer);film.style.opacity="0";requested=0}
- if(still){scene.style.removeProperty("--focus");scene.style.removeProperty("--crop");scene.classList.remove('done');shown=0;target=1;return}
+ if(still){syncScene(1);scene.style.removeProperty("--focus");scene.style.removeProperty("--crop");scene.classList.remove('done');shown=0;target=1;return}
  if(n===target&&shown===target&&(videoFailed||requested===n))return;
  if(n!==target)direction=Math.sign(n-target);
  target=n;
- if(n!==last)scene.classList.remove('done');
+
  if(videoFailed)paint();else scrub();
 }
 function schedule(){
