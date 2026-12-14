@@ -135,7 +135,7 @@ function update(){
  scene.style.setProperty("--shift",Math.max(0,Math.min(1,(p-.48)/.40))*16+"%");
  const phase=p<.31?0:p<.76?1:2;
  if(phase!==lastPhase){blocks.forEach((el,i)=>el.hidden=i!==phase);lastPhase=phase}
- $('.progress i').style.transform='scaleX('+p+')';
+ stage.classList.toggle('scrolled',p>0.04);
  canvas.hidden=!!still;
  if(still){scene.style.removeProperty("--focus");scene.style.removeProperty("--crop");scene.classList.remove('done');shown=0;target=1;return}
  if(n===target&&shown===target)return;

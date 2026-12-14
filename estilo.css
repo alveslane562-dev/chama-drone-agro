@@ -33,8 +33,9 @@ p{margin-top:18px;max-width:44ch}
 .words p,.dark p{font-size:clamp(17px,1.4vw,21px);max-width:39ch}
 .actions{margin-top:32px;justify-content:flex-start;font-size:16px}
 .actions span{margin-left:5px}
-.progress{position:absolute;bottom:0;width:100%;height:4px}
-.progress i{display:block;background:var(--white);width:100%;height:100%;transform-origin:left;transform:scaleX(0)}
+.scroll-cue{position:absolute;z-index:3;bottom:22px;left:50%;transform:translateX(-50%);display:grid;justify-items:center;gap:7px;color:var(--white);font:600 10px/1.2 Inter,sans-serif;letter-spacing:.2em;text-indent:.2em;text-shadow:0 1px 4px var(--shade);pointer-events:none;opacity:.9;transition:opacity .2s ease}
+.scroll-cue svg{filter:drop-shadow(0 1px 3px var(--shade))}
+.scrolled .scroll-cue,.still .scroll-cue{opacity:0}
 .secao{padding:clamp(68px,8vw,125px) 0;scroll-margin-top:var(--head)}
 .passos,.split{display:grid;grid-template-columns:repeat(3,1fr);gap:5vw}
 .passos{padding:0;margin-top:56px;border-top:1px solid var(--line);counter-reset:num;list-style:none}
@@ -112,7 +113,7 @@ h1,.words h2{font-size:10.4vw}
 .words p{margin-top:22px;line-height:1.65}
 .actions{margin-top:32px}
 }
-@media (prefers-reduced-motion: reduce){.cine{height:auto}.stage{position:relative;top:0}.progress,.scene canvas,.scene svg{display:none}}
+@media (prefers-reduced-motion: reduce){.cine{height:auto}.stage{position:relative;top:0}.scroll-cue,.scene canvas,.scene svg{display:none}}
 
 /* Abertura em telas móveis */
 @media(max-width:1000px),(max-aspect-ratio:6/5){
@@ -128,7 +129,7 @@ h1,.words h2{font-size:10.4vw}
  .cine .actions{margin-top:24px;gap:clamp(12px,4vw,24px)}
  .cine .actions .cta{display:inline-flex}
  .cine .actions a{display:inline-flex;min-height:44px;align-items:center}
- .cine .progress{z-index:3}
+
 }
 @keyframes entrada{from{opacity:.55}to{opacity:1}}
 @media(max-width:375px){
@@ -155,4 +156,16 @@ h1,.words h2{font-size:10.4vw}
  html.js:not(.still) .cine .stage{position:sticky;top:var(--head);height:calc(100svh - var(--head))}
  .cine .words :is(h1,h2){font-size:30px}
  .cine .words p{font-size:13px}
+}
+
+@media(max-width:1000px),(max-aspect-ratio:6/5){
+ .cine .scroll-cue{bottom:9px;gap:4px}
+ .cine .words{padding-bottom:max(60px,7svh)}
+}
+@media(max-height:680px){
+ .cine .scroll-cue{bottom:6px;gap:3px}
+ .cine .scroll-cue svg{height:17px}
+}
+@media(max-height:680px) and (max-width:1000px){
+ .cine .words{padding-bottom:46px}
 }
