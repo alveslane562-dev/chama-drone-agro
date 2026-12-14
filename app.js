@@ -41,9 +41,11 @@ function display(n,img){
   const zoom=Math.max(0,Math.min(1,(n-100)/60));
   scene.style.setProperty('--crop',(92-16*zoom*zoom*(3-2*zoom))+'%');
  }
+ if(img){
  const w=portrait.matches?600:1280;
  if(canvas.width!==w||canvas.height!==720){canvas.width=w;canvas.height=720}
  ctx.drawImage(img,0,0);
+ }
  shown=n;
  scene.classList.toggle('done',n===last);
  if(n===last&&!drawn){drawn=true;$('path').animate([{strokeDashoffset:'1'},{strokeDashoffset:'0'}],1000);}
@@ -123,8 +125,60 @@ function paint(){
  clearTimeout(settle);
  if(!img)settle=setTimeout(()=>{if(shown!==target)decode(target,true)},140);
 }
+// A paused inline movie follows scroll position. Coalesce requests during seeks.
+const film=document.createElement('video');
+film.muted=true;
+film.defaultMuted=true;
+film.playsInline=true;
+film.preload='auto';
+film.disablePictureInPicture=true;
+film.setAttribute('aria-hidden','true');
+film.style.pointerEvents='none';
+film.style.opacity='0';
+canvas.before(film);
+let requested=0,videoFailed=false,seekTimer;
+function useFrames(){
+ if(videoFailed)return;
+ videoFailed=true;
+ clearTimeout(seekTimer);
+ film.style.opacity='0';
+ film.removeAttribute('src');film.load();
+ canvas.hidden=false;
+ shown=0;
+ update();
+}
+function scrub(){
+ if(videoFailed||root.classList.contains('still'))return;
+ if(!film.hasAttribute('src')){
+  film.src='assets/cena-'+(portrait.matches?'mobile':'desktop')+'.mp4';
+  clearTimeout(seekTimer);
+  seekTimer=setTimeout(useFrames,6000);
+  return;
+ }
+ if(film.readyState<2||film.seeking||requested===target)return;
+ requested=target;
+ const frame=Math.round((target-1)*191/(last-1));
+ if(frame===0&&film.currentTime===0){present();return}
+ film.currentTime=(frame+.25)/24;
+ clearTimeout(seekTimer);
+ seekTimer=setTimeout(useFrames,3000);
+}
+function present(){
+ if(videoFailed||!requested||film.seeking||root.classList.contains('still'))return;
+ // Hosts without byte-range support may report a successful seek at time zero.
+ if(Math.abs(film.currentTime-(requested-1)*191/(last-1)/24)>.12){useFrames();return}
+ clearTimeout(seekTimer);
+ film.style.opacity='1';
+ display(requested,null);
+ if(requested!==target)requestAnimationFrame(scrub);
+}
+film.addEventListener('loadeddata',scrub);
+film.addEventListener('canplay',()=>{if(!requested)scrub()});
+film.addEventListener('seeked',present);
+film.addEventListener('error',useFrames);
 function update(){
  if(pattern!==framePattern()){
+  clearTimeout(seekTimer);film.style.opacity="0";film.removeAttribute("src");film.load();requested=0;
   generation++;pattern=framePattern();pending.clear();packs.clear();decoding.clear();failed.clear();cache.clear();shown=0;unavailable=false;
   canvas.clearRect(0,0,canvas.width,canvas.height);
  }
@@ -135,14 +189,15 @@ function update(){
  scene.style.setProperty("--shift",Math.max(0,Math.min(1,(p-.48)/.40))*16+"%");
  const phase=p<.31?0:p<.76?1:2;
  if(phase!==lastPhase){blocks.forEach((el,i)=>el.hidden=i!==phase);lastPhase=phase}
- stage.classList.toggle('scrolled',p>0.04);
- canvas.hidden=!!still;
+
+ canvas.hidden=!!still||!videoFailed;
+ if(still){clearTimeout(seekTimer);film.style.opacity="0";requested=0}
  if(still){scene.style.removeProperty("--focus");scene.style.removeProperty("--crop");scene.classList.remove('done');shown=0;target=1;return}
- if(n===target&&shown===target)return;
+ if(n===target&&shown===target&&(videoFailed||requested===n))return;
  if(n!==target)direction=Math.sign(n-target);
  target=n;
  if(n!==last)scene.classList.remove('done');
- paint();
+ if(videoFailed)paint();else scrub();
 }
 function schedule(){
  if(queued)return;
