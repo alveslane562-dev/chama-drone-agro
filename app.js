@@ -34,7 +34,7 @@ function frameFocus(n){
  const t=(n-a)/(b-a);
  return x+(y-x)*t*t*(3-2*t);
 }
-function display(n,img,tile=false){
+function display(n,img){
  if(mobile.matches){
   if(root.classList.contains('still'))return;
   scene.style.setProperty('--focus',frameFocus(n)+'%');
@@ -43,77 +43,89 @@ function display(n,img,tile=false){
  }
  const w=portrait.matches?600:1280;
  if(canvas.width!==w||canvas.height!==720){canvas.width=w;canvas.height=720}
- if(tile){
-  const i=(n-1)%20,sw=img.naturalWidth/5,sh=img.naturalHeight/4;
-  ctx.drawImage(img,(i%5)*sw,Math.floor(i/5)*sh,sw,sh,0,0,w,720);
- }else ctx.drawImage(img,0,0);
+ ctx.drawImage(img,0,0);
  shown=n;
  scene.classList.toggle('done',n===last);
  if(n===last&&!drawn){drawn=true;$('path').animate([{strokeDashoffset:'1'},{strokeDashoffset:'0'}],1000);}
  else if(drawn)scene.classList.add('again');
 }
-// Pre-decode strips of 20 frames. Scrubbing needs no per-frame network request.
-const sheets=new Map(), pending=new Set(), failed=new Set();
-let generation=0, settle, queued=false, lastPhase=-1, fullPending=0;
-function paint(){
- if(root.classList.contains('still'))return;
- const img=cache.get(target),sheet=sheets.get(Math.floor((target-1)/20));
- if(img)display(target,img);
- else if(sheet&&shown!==target)display(target,sheet,true);
-}
-async function getImage(url,priority){
- const img=new Image();
- img.fetchPriority=priority;
- img.decoding='async';
- img.src=url;
- await img.decode();
- return img;
-}
-async function getSheet(i){
+// Eight original WebPs per transfer. Keep compressed bytes, decode only nearby frames.
+const packs=new Map(),pending=new Set(),failed=new Set(),decoding=new Set();
+let generation=0,queued=false,lastPhase=-1,settle;
+const packOf=n=>Math.floor((n-1)/8);
+async function getPack(i){
  const id=generation;
  pending.add(i);
  try{
-  const img=await getImage('assets/previa/'+(portrait.matches?'mobile':'desktop')+'-'+i+'.webp',i===0?'high':'low');
+  const res=await fetch('assets/hd/'+(portrait.matches?'mobile':'desktop')+'-'+i+'.bin');
+  if(!res.ok)throw Error(res.status);
+  const data=await res.arrayBuffer(),view=new DataView(data);
   if(id!==generation)return;
-  sheets.set(i,img);
-  if(i===Math.floor((target-1)/20))paint();
+  let start=32;
+  const parts=[];
+  for(let j=0;j<8;j++){
+   const length=view.getUint32(4*j,true);
+   parts.push(new Blob([new Uint8Array(data,start,length)],{type:'image/webp'}));
+   start+=length;
+  }
+  packs.set(i,parts);
  }catch{
   if(id===generation)failed.add(i);
  }finally{
-  if(id===generation){pending.delete(i);prefetch()}
+  if(id===generation){pending.delete(i);warm();prefetch()}
  }
 }
 function prefetch(){
  if(root.classList.contains('still'))return;
- const i=Math.floor((target-1)/20);
- for(let d=0;d<8;d++){
+ const i=packOf(target);
+ for(let d=0;d<(target===1?3:20);d++){
   for(const k of [i+d*direction,i-d*direction]){
-   if(pending.size>=2)return;
-   if(k>=0&&k<8&&!sheets.has(k)&&!pending.has(k)&&!failed.has(k))getSheet(k);
+   if(pending.size>=3)return;
+   if(k>=0&&k<20&&!packs.has(k)&&!pending.has(k)&&!failed.has(k))getPack(k);
   }
  }
 }
-// Restore the source detail as soon as the scroll pauses.
-async function detail(n,attempt=0){
- if(n!==target||cache.has(n)||root.classList.contains('still'))return;
- if(fullPending>=2){settle=setTimeout(()=>detail(n),90);return}
- const id=generation;
- fullPending++;
+async function decode(n,individual=false){
+ if(cache.has(n)||decoding.has(n))return;
+ const id=generation,part=packs.get(packOf(n))?.[(n-1)%8];
+ if(!part&&!individual)return;
+ decoding.add(n);
+ const url=part&&!individual?URL.createObjectURL(part):pattern.replace('{n}',String(n).padStart(4,'0'));
  try{
-  const img=await getImage(pattern.replace('{n}',String(n).padStart(4,'0')),'high');
-  if(id!==generation)return;
+  const img=new Image();
+  img.decoding='async';img.src=url;
+  await img.decode();
+  if(id!==generation||root.classList.contains('still'))return;
   cache.set(n,img);
-  if(cache.size>8)cache.delete(cache.keys().next().value);
-  if(n===target)paint();
+  for(const k of cache.keys())if(Math.abs(k-target)>10)cache.delete(k);
+  if(n===target||Math.abs(n-target)<Math.abs(shown-target))display(n,img);
  }catch{
-  if(id!==generation||n!==target)return;
-  if(!attempt)settle=setTimeout(()=>detail(n,1),300);
-  else if(!sheets.size&&failed.size===8){unavailable=true;update()}
- }finally{fullPending--}
+  if(id===generation){
+   if(part)packs.get(packOf(n))[(n-1)%8]=null;
+   if(individual&&n===target&&!packs.size&&failed.size>=3){unavailable=true;update()}
+  }
+ }finally{
+  if(url.startsWith('blob:'))URL.revokeObjectURL(url);
+  if(id===generation){decoding.delete(n);warm()}
+ }
+}
+function warm(){
+ if(root.classList.contains('still'))return;
+ for(let i=0;i<=9&&decoding.size<3;i++){
+  decode(target+i*direction);
+  if(i>0&&i<=3&&decoding.size<3)decode(target-i*direction);
+ }
+}
+function paint(){
+ const img=cache.get(target);
+ if(img)display(target,img);
+ warm();prefetch();
+ clearTimeout(settle);
+ if(!img)settle=setTimeout(()=>{if(shown!==target)decode(target,true)},140);
 }
 function update(){
  if(pattern!==framePattern()){
-  generation++;pattern=framePattern();pending.clear();sheets.clear();failed.clear();cache.clear();shown=0;unavailable=false;
+  generation++;pattern=framePattern();pending.clear();packs.clear();decoding.clear();failed.clear();cache.clear();shown=0;unavailable=false;
   canvas.clearRect(0,0,canvas.width,canvas.height);
  }
  const still=reduced.matches||slow||(innerHeight<=580&&!shortPhone.matches)||unavailable;
@@ -130,9 +142,7 @@ function update(){
  if(n!==target)direction=Math.sign(n-target);
  target=n;
  if(n!==last)scene.classList.remove('done');
- paint();prefetch();
- clearTimeout(settle);
- settle=setTimeout(()=>detail(n),n===1?0:100);
+ paint();
 }
 function schedule(){
  if(queued)return;
