@@ -147,7 +147,21 @@ function useFrames(){
  shown=0;
  update();
 }
+// The poster is the opening frame. Fetch the video on intent to scroll.
+let engaged=false;
+function engage(){
+ if(engaged||root.classList.contains('still'))return;
+ engaged=true;
+ if(!videoFailed)scrub();
+}
+for(const type of ['wheel','touchstart','pointerdown']){
+ addEventListener(type,engage,{passive:true,once:true});
+}
+addEventListener('keydown',e=>{
+ if(['ArrowDown','PageDown',' ','End'].includes(e.key))engage();
+});
 function scrub(){
+ if(!engaged)return;
  if(videoFailed||root.classList.contains('still'))return;
  if(!film.hasAttribute('src')){
   film.src='assets/cena-'+(portrait.matches?'mobile':'desktop')+'.mp4';
@@ -195,6 +209,7 @@ function update(){
  const still=reduced.matches||slow||(innerHeight<=580&&!shortPhone.matches)||unavailable;
  root.classList.toggle('still',!!still);
  const p=still?0:Math.min(1,Math.max(0,(parseFloat(getComputedStyle($('header')).height)-cine.getBoundingClientRect().top)/Math.max(1,cine.offsetHeight-stage.offsetHeight)));
+ if(p>0)engaged=true;
  const n=1+Math.round(Math.min(1,p/.89)*(last-1));
  scene.style.setProperty("--shift",Math.max(0,Math.min(1,(p-.48)/.40))*16+"%");
  const phase=p<.31?0:p<.76?1:2;
