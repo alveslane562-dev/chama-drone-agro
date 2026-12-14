@@ -156,8 +156,16 @@ function scrub(){
   return;
  }
  if(film.readyState<2||film.seeking||requested===target)return;
- requested=target;
- const frame=Math.round((target-1)*191/(last-1));
+ // Avoid cancelling the initial transfer with repeated range requests.
+ let next=target;
+ const ranges=film.buffered;
+ if(ranges.length&&ranges.start(0)<.05&&ranges.end(0)<film.duration-.03){
+  const safe=Math.max(0,ranges.end(0)-.40);
+  next=Math.min(target,1+Math.floor(safe*24*(last-1)/191));
+  if(next===requested)return;
+ }
+ requested=next;
+ const frame=Math.round((requested-1)*191/(last-1));
  if(frame===0&&film.currentTime===0){present();return}
  film.currentTime=(frame+.25)/24;
  clearTimeout(seekTimer);
@@ -173,6 +181,8 @@ function present(){
  if(requested!==target)requestAnimationFrame(scrub);
 }
 film.addEventListener('loadeddata',scrub);
+film.addEventListener('progress',scrub);
+film.addEventListener('suspend',scrub);
 film.addEventListener('canplay',()=>{if(!requested)scrub()});
 film.addEventListener('seeked',present);
 film.addEventListener('error',useFrames);
